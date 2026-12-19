@@ -2,6 +2,9 @@ use strictures 1;
 use Test::More;
 
 $ENV{OBJECT_REMOTE_TEST_LOGGER} = 1;
+# Remove a perl named in the environment, because the first tests check
+# the default command.
+delete $ENV{OBJECT_REMOTE_PERL_BIN};
 
 use Object::Remote::Connector::Local;
 use Object::Remote::Connector::SSH;
