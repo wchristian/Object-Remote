@@ -1,5 +1,8 @@
 Revision history for Object-Remote
 
+  - fix the fat node containing no modules on Windows when Object::Remote
+    can only be found through -I or "use lib"
+
 0.005004 - 2026-10-11
   - fix Windows value for $^O (it's MSWin32, not Win32)
   - add documentation for connections over Unix sockets

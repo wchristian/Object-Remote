@@ -21,8 +21,5 @@ my $data =  do {
 
 ok $data !~ m|MODULELOADER_HOOK|mx,'MODULELOADER_HOOK should not be in the fatpack.';
 
-$TODO = 'FatNode.pm quotes -I paths with single quotes, which do not work on Windows'
-  if $^O eq 'MSWin32';
 ok $data =~ m|^\$fatpacked\{"Object/Remote/Node\.pm"\}|m,
   'Modules that perl can only find through -I should be in the fatpack.';
-undef $TODO;
