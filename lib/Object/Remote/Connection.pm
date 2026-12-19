@@ -28,8 +28,16 @@ END {
 
   foreach(keys(%child_pids)) {
     log_debug { "Killing child process '$_'" };
-    kill('TERM', $_);
+    __PACKAGE__->_end_child($_);
   }
+}
+
+# End children with KILL on Windows. Perl sends TERM as a Ctrl+Break there,
+# and for a child started through IPC::Run that reaches every process on
+# the console, this perl and its parents included.
+sub _end_child {
+  my ($class, $pid) = @_;
+  kill($^O eq "MSWin32" ? 'KILL' : 'TERM', $pid);
 }
 
 has _id => ( is => 'ro', required => 1, default => sub { our $NEXT_CONNECTION_ID++ } );
@@ -520,7 +528,7 @@ sub DEMOLISH {
   return unless $child_pid;
 
   unless ($self->on_close->is_ready) {
-    kill('TERM', $child_pid);
+    $self->_end_child($child_pid);
     $self->on_close->done('No more references to connection');
   }
 }

@@ -42,7 +42,7 @@ sub connect {
     });
     $f->on_fail(sub {
         # when the future doesn't fail, the connection takes ownership of the child process
-        kill('TERM', $child_pid);
+        use_module('Object::Remote::Connection')->_end_child($child_pid);
         waitpid $child_pid, 0;
     });
     $channel->on_close_call(sub {

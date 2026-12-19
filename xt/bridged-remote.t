@@ -1,5 +1,7 @@
 use strictures 1;
 use Test::More;
+plan skip_all => 'needs a perl of another platform in OBJECT_REMOTE_PERL_BIN'
+  if $^O eq "MSWin32" and not $ENV{OBJECT_REMOTE_PERL_BIN};
 use Test::Fatal;
 use FindBin;
 

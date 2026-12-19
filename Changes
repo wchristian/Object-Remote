@@ -1,5 +1,7 @@
 Revision history for Object-Remote
 
+  - let a Windows perl connect to perls on other platforms, by starting
+    them through IPC::Run
   - fix the remote perl dying when a Windows perl of another version
     connects to it, because the fat node made it load the Windows perl's
     Config.pm and other core modules

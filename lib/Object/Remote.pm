@@ -176,7 +176,15 @@ See L<Object::Remote::Logging>.
 
 =item Windows support
 
-Windows is not supported: it lacks support for non-blocking I/O for pipes.
+A perl built for Windows (C<MSWin32>) can only be the local side of a connection.
+It can connect to perls on other platforms, for example through ssh, and starts
+them through L<IPC::Run> to get handles that C<select> accepts there. It can't
+be the remote node itself, so a local connection needs a perl of another
+platform, such as Cygwin's, in C<OBJECT_REMOTE_PERL_BIN>.
+
+A call blocks while its arguments are written to the remote perl, and on Windows
+C<alarm> doesn't interrupt that. So a call with arguments too large for the
+buffers of the connection waits for as long as the remote perl doesn't read.
 
 =item Large data structures
 
