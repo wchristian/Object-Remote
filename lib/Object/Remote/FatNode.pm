@@ -15,9 +15,19 @@ sub stripspace {
   $text;
 }
 
+# Compare paths with forward slashes on Windows. %Config has backslashes
+# there, while @INC and %INC have forward slashes.
+sub unify_path {
+  my ($path) = @_;
+  $path =~ tr{\\}{/} if $^O eq "MSWin32" and defined $path and not ref $path;
+  $path;
+}
+
+my %Config = map +($_ => unify_path($Config{$_})), keys %Config;
+
 my %maybe_libs = map +($_ => 1), grep defined, (values %Config, '.');
 
-my @extra_libs = grep not(ref($_) or $maybe_libs{$_}), @INC;
+my @extra_libs = grep not(ref($_) or $maybe_libs{unify_path($_)}), @INC;
 my $extra_libs = join '', map {
     my $lib = $_;
     # Use double quotes on Windows. Single quotes don't quote arguments there.
@@ -55,7 +65,7 @@ my $command = qq(
 
 $command =~ s/\n/ /g;
 
-chomp(my @inc = qx($command));
+chomp(my @inc = map unify_path($_), qx($command));
 
 my %exclude = map { $_ => 1 } @exclude_mods;
 
@@ -72,6 +82,22 @@ foreach(keys(%mods)) {
   if ($exclude{ $mods{$_} }) {
     delete($mods{$_});
   }
+}
+
+# On Windows, treat a module as arch-specific when it has a compiled part.
+# The folder comparison below doesn't work there, because a native Windows
+# perl keeps its arch-specific modules in the same folders as the others.
+if ($^O eq "MSWin32") {
+  $Config{$_} = '' for qw(archlibexp vendorarchexp sitearchexp);
+  delete @mods{grep has_compiled_part($_, $mods{$_}), keys %mods};
+}
+
+sub has_compiled_part {
+  my ($file, $module) = @_;
+  (my $lib = $file) =~ s{\Q$module\E$}{};
+  (my $path = $module) =~ s{\.pm$}{};
+  my ($name) = $path =~ m{([^/]+)$};
+  -e "${lib}auto/$path/$name.$Config{dlext}";
 }
 
 my @non_core_non_arch = ($file_names{'Devel/GlobalDestruction.pm'}

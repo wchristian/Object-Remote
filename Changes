@@ -1,5 +1,8 @@
 Revision history for Object-Remote
 
+  - fix the remote perl dying when a Windows perl of another version
+    connects to it, because the fat node made it load the Windows perl's
+    Config.pm and other core modules
   - fix the fat node containing no modules on Windows when Object::Remote
     can only be found through -I or "use lib"
 
