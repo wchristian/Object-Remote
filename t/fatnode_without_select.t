@@ -1,5 +1,7 @@
 use strictures 1;
 use Test::More;
+plan skip_all => 'tests a workaround that only runs in Cygwin'
+  if $^O eq "MSWin32";
 
 $ENV{OBJECT_REMOTE_TEST_LOGGER} = 1;
 

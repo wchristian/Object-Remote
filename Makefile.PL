@@ -2,8 +2,6 @@ use strict;
 use warnings FATAL => 'all';
 use 5.010;
 
-die "Windows not supported due to lack of non-blocking pipes\n" if $^O eq 'MSWin32';
-
 my %META = (
   name => 'Object-Remote',
   license => 'perl_5',
@@ -33,6 +31,8 @@ my %META = (
         'MRO::Compat'               => 0, # required to fatpack Moo
         'strictures'                => 2,
         'String::ShellQuote'        => 0, # required for ssh argument manipulation
+        # required on Windows for handles to the child that select() accepts
+        ($^O eq "MSWin32" ? ('IPC::Run' => 20260402) : ()),
       },
     },
     develop   => {

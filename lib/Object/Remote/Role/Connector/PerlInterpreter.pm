@@ -19,6 +19,31 @@ has perl_command => (is => 'lazy');
 has pid => (is => 'rwp');
 has connection_id => (is => 'rwp');
 
+# IPC::Run's harnesses by the pid of their child, see
+# _start_with_socket_handles. Each is kept as long as its connection,
+# because the harness owns the handles to the child.
+my %harness_for;
+
+# End the children that are left, so that their harnesses can finish.
+END {
+  # Keep the exit code of this perl. Finishing a harness waits for its
+  # child, which sets $?.
+  local $?;
+  foreach my $pid (keys %harness_for) {
+    kill('KILL', $pid);
+    _finish_harness($pid);
+  }
+}
+
+# Finish the harness of a child that has ended. When a harness is freed
+# without that, perl warns "unable to close filehandle GEN6 properly: Bad
+# file descriptor".
+sub _finish_harness {
+  my ($pid) = @_;
+  return unless defined $pid and my $harness = delete $harness_for{$pid};
+  $harness->finish;
+}
+
 #if no child_stderr file handle is specified then stderr
 #of the child will be connected to stderr of the parent
 has stderr => ( is => 'rw', default => sub { undef } );
@@ -56,6 +81,8 @@ around connect => sub {
   return future {
     $f->on_done(sub {
       my ($conn) = $f->get;
+      my $pid = $self->pid;
+      $conn->on_close->on_ready(sub { _finish_harness($pid) });
       $self->_setup_watchdog_reset($conn);
       my $sub = $conn->remote_sub('Object::Remote::Logging::init_remote_logging');
       $sub->('Object::Remote::Logging', router => router(), connection_id => $conn->_id);
@@ -67,6 +94,7 @@ around connect => sub {
       require Object::Remote::Prompt;
       Object::Remote::Prompt::maybe_set_prompt_command_on($conn);
     });
+    $f->on_fail(sub { _finish_harness($self->pid) });
     $f;
   } 2;
 };
@@ -95,9 +123,14 @@ sub _start_perl {
     $foreign_stderr = ">&STDERR";
   }
 
-  my $pid = open3(
-    my $foreign_stdin,
-    my $foreign_stdout,
+  my ($foreign_stdin, $foreign_stdout, $pid);
+  ($foreign_stdin, $foreign_stdout, $pid)
+    = $self->_start_with_socket_handles($foreign_stderr)
+      if $^O eq "MSWin32";
+
+  $pid ||= open3(
+    $foreign_stdin,
+    $foreign_stdout,
     $foreign_stderr,
     @{$self->final_perl_command},
   ) or die "Failed to run perl at '$_[0]': $!";
@@ -128,6 +161,26 @@ sub _start_perl {
                       );
   }
 
+  return ($foreign_stdin, $foreign_stdout, $pid);
+}
+
+# Start the command through IPC::Run on Windows. The run loop watches the
+# handles to the child with select(), which only accepts sockets on
+# Windows, and IPC::Run's handles are sockets there.
+sub _start_with_socket_handles {
+  my ($self, $foreign_stderr) = @_;
+  require IPC::Run;
+  my ($foreign_stdin, $foreign_stdout) = (gensym(), gensym());
+  my $harness = IPC::Run::start(
+    $self->final_perl_command,
+    '<pipe', $foreign_stdin,
+    '>pipe', $foreign_stdout,
+    # Redirect the child's stderr to ours explicitly, because ssh.exe exits
+    # with 255 when it only inherits stderr.
+    ref($foreign_stderr) ? ('2>pipe', $foreign_stderr) : '2>&2',
+  );
+  my $pid = $harness->pid;
+  $harness_for{$pid} = $harness;
   return ($foreign_stdin, $foreign_stdout, $pid);
 }
 
