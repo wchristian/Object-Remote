@@ -5,7 +5,7 @@ use strictures 1;
 use Test::More;
 use Config;
 
-plan tests => 4;
+plan tests => 6;
 
 # Take Object::Remote out of PERL5LIB, where test harnesses put it, so that
 # perl can only find it through -I.
@@ -25,6 +25,15 @@ my $has_modules = qr|^\$fatpacked\{"Object/Remote/Node\.pm"\}|m;
 
 ok $data =~ $has_modules,
   'Modules that perl can only find through -I should be in the fatpack.';
+
+ok $data =~ m|^\$fatpacked\{"Moo\.pm"\}|m,
+  'Moo, which the remote perl may not have installed, should be in the fatpack.';
+
+$TODO = 'FatNode.pm does not recognize core modules on Windows'
+  if $^O eq 'MSWin32';
+ok $data !~ m|^\$fatpacked\{"Config\.pm"\}|m,
+  "The local Config.pm should not take precedence over the remote perl's own.";
+undef $TODO;
 
 SKIP: {
   skip 'windows-only path tests', 2
