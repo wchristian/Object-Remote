@@ -25,11 +25,12 @@ jobs:
       last-image: ${{ toJSON(fromJSON(steps.perl-images.outputs.result).last-image) }}
       strawberry-versions: ${{ steps.strawberry-versions.outputs.perl-versions }}
     steps:
-      # Starts at 5.20, because Future, a prerequisite, needs 5.20 since 0.54.
+      # Starts at 5.10, because Future 0.49, the oldest version that Object::Remote accepts, needs
+      # 5.10.
       - id: perl-versions
         uses: perl-actions/perl-versions@v2
         with:
-          since-perl: v5.20
+          since-perl: v5.10
           with-devel: true
       # Starts at 5.26, because older Strawberry Perls come with dmake instead of gmake.
       - id: strawberry-versions
@@ -48,6 +49,8 @@ jobs:
               const res = v.match(/^5\.(\d+)$/);
               let suffix = '';
               let cpm_version = 'v1.1.0';
+              // The last versions of prerequisites that still run on this perl.
+              let pins = '';
               if (res) {
                 const [, minor] = res;
                 if (minor < 26) {
@@ -56,10 +59,16 @@ jobs:
                 if (minor < 24) {
                   cpm_version = '0.998003';
                 }
+                if (minor < 14) {
+                  pins = 'Future@0.50';
+                } else if (minor < 20) {
+                  pins = 'Future@0.53';
+                }
               }
               return {
                 version: v,
                 image: `perl:${v}${suffix}`,
+                pins: pins,
                 cpm_version: cpm_version,
                 cpm_url: `https://raw.githubusercontent.com/skaji/cpm/${cpm_version}/cpm`,
               };
@@ -143,6 +152,11 @@ jobs:
         run: cpm install -g $PREREQS
       - name: Run Makefile.PL
         run: perl Makefile.PL
+      - name: Install older prerequisites
+        if: ${{ matrix.image.pins }}
+        env:
+          PINS: ${{ matrix.image.pins }}
+        run: cpm install -g $PINS
       - name: Extract dependencies
         id: prereqs
         uses: perl-actions/get-prereqs@v1
@@ -274,3 +288,50 @@ jobs:
         run: gmake test
         env:
           OBJECT_REMOTE_PERL_BIN: C:\Program Files\Git\usr\bin\perl.exe
+
+  test-cygwin:
+    needs:
+      - build
+
+    runs-on: windows-latest
+    # Stops a run whose connections hang, instead of holding the runner for the default 6 hours.
+    timeout-minutes: 30
+
+    env:
+      AUTOMATED_TESTING: 1
+      PERL_USE_UNSAFE_INC: 0
+      # Keeps Windows programs out of PATH, so that the login shell finds only Cygwin's perl and
+      # make, and keeps the login shell in the workspace instead of the home folder.
+      CYGWIN_NOWINPATH: 1
+      CHERE_INVOKING: 1
+
+    defaults:
+      run:
+        shell: D:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
+
+    name: test (cygwin)
+
+    steps:
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.name }}
+      - uses: cygwin/cygwin-install-action@v7
+        with:
+          packages: |
+            curl
+            make
+            perl
+      - name: Install cpanm
+        run: curl -sSL https://cpanmin.us | perl - --notest App::cpanminus
+      - name: Install deps
+        id: deps
+        run: cpanm --notest --installdeps .
+      # Prints the build logs, because cpanm itself only says which module failed.
+      - name: Show cpanm's build log
+        if: ${{ failure() && steps.deps.outcome == 'failure' }}
+        run: cat ~/.cpanm/work/*/build.log
+      - name: Run Makefile.PL
+        run: perl Makefile.PL
+      - name: Run the tests
+        run: make test
