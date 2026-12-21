@@ -218,9 +218,6 @@ jobs:
           AUTHOR_TESTING: 1
 
   test-windows:
-    # Skips the Strawberry Perl jobs, because Makefile.PL refuses to install on native Windows perls.
-    # Can go once Object::Remote supports them.
-    if: false
     needs:
       - perl-versions
       - build
