@@ -2,6 +2,16 @@ name: Test
 on:
   push: ~
   pull_request: ~
+  # Tests another repository's code with this workflow, such as a pull request to upstream from a
+  # fork's Actions tab: repository p5sagit/Object-Remote and ref refs/pull/6/head.
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Repository to test (empty for this one)
+        default: ""
+      ref:
+        description: Branch, tag, commit or refs/pull/<number>/head to test (empty for the default branch)
+        default: ""
 
 permissions:
   contents: read
@@ -63,6 +73,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
       - name: Build
         id: build
         run: |
